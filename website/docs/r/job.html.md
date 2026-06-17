@@ -280,6 +280,13 @@ The following arguments are supported:
 
 * `project_name` - (Required) The name of the project that this job should belong to.
 
+* `uuid` - (Optional) A stable UUID for the job. When supplied, it is preserved as the
+  job's Rundeck UUID across applies and clusters, which keeps `<jobref>` references by
+  UUID stable and avoids duplicate jobs on re-create. If omitted, Rundeck generates a
+  UUID and it is recorded in state. Changing a configured `uuid` forces the job to be
+  destroyed and recreated. Must be a canonical lowercase UUID (for example
+  `11111111-2222-3333-4444-555555555555`).
+
 * `execution_enabled` - (Optional) If you want job execution to be enabled or disabled. Defaults to `true`.
 
 * `default_tab` - (Optional) The default tab to show during job execution. Set to 'output' to follow the execution log. Must be set to `output`, `html`, or `nodes`
@@ -642,7 +649,7 @@ A notification's `plugin` list element has the following structure:
 
 The following attribute is exported:
 
-* `id` - A unique identifier for the job.
+* `id` - A unique identifier for the job. Equal to the job's UUID.
 
 ## Import
 
