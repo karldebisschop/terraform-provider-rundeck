@@ -368,6 +368,13 @@ The following arguments are supported:
   meaning that a single step will be executed across all nodes before moving on to the next step, or
   "parallel", meaning that all nodes can execute the script simultaneously.
 
+* `workflow_strategy_plugin_config`: (Optional, Computed) Opaque JSON string holding the job's
+  workflow `sequence` plugin configuration excluding the log filters managed by `global_log_filter`
+  (for example the `WorkflowStrategy` block). This is normally computed from the live job and
+  preserved verbatim so that applying on top of an imported job does not drop the configuration and
+  cause SCM-export drift. It is settable for advanced overrides, but most users should leave it
+  unset.
+
 * `continue_next_node_on_error` - (Optional) Boolean defining whether Rundeck will continue to run
   on subsequent nodes if a node fails when the `command_ordering_strategy` is set to either "node-first"
   or "step-first". Defaults to `false`, meaning that the job execution will not proceed to the next node.

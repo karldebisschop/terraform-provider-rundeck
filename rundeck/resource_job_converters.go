@@ -2,6 +2,7 @@ package rundeck
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"strconv"
@@ -996,6 +997,31 @@ func convertGlobalLogFiltersToJSON(ctx context.Context, filtersList types.List) 
 	}
 
 	return result, diags
+}
+
+// serializePreservedPluginConfig canonicalizes the non-LogFilter subset of a
+// sequence pluginConfig (e.g. WorkflowStrategy) into a stable JSON string so it
+// round-trips verbatim. The LogFilter key is owned by global_log_filter and is
+// excluded here. Returns a null string when there is nothing to preserve.
+func serializePreservedPluginConfig(pluginConfig map[string]interface{}) types.String {
+	if len(pluginConfig) == 0 {
+		return types.StringNull()
+	}
+	preserved := make(map[string]interface{}, len(pluginConfig))
+	for key, value := range pluginConfig {
+		if key == "LogFilter" {
+			continue
+		}
+		preserved[key] = value
+	}
+	if len(preserved) == 0 {
+		return types.StringNull()
+	}
+	encoded, err := json.Marshal(preserved) // deterministic, sorted keys
+	if err != nil {
+		return types.StringNull()
+	}
+	return types.StringValue(string(encoded))
 }
 
 // convertCronToScheduleObject converts a Quartz cron expression to Rundeck's schedule object format
