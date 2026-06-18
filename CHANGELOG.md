@@ -1,5 +1,11 @@
 ## Unreleased
 
+**Bug Fixes**
+
+### Job Resource
+
+- **Preserve workflow `sequence` plugin config (`WorkflowStrategy`)** - The provider dropped the job's `sequence.pluginConfig` (notably the `WorkflowStrategy` block) on apply, producing a permanent SCM-export diff and preventing "apply on top of imported XML with no drift". The non-`LogFilter` portion of `sequence.pluginConfig` now round-trips verbatim via a new computed `workflow_strategy_plugin_config` attribute, and setting `global_log_filter` no longer clobbers it.
+
 ## 1.4.0
 
 **Bug Fixes**
