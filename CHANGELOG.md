@@ -17,6 +17,7 @@
 ### Job Resource
 
 - **Preserve workflow `sequence` plugin config (`WorkflowStrategy`)** - The provider dropped the job's `sequence.pluginConfig` (notably the `WorkflowStrategy` block) on apply, producing a permanent SCM-export diff and preventing "apply on top of imported XML with no drift". The non-`LogFilter` portion of `sequence.pluginConfig` now round-trips verbatim via a new computed `workflow_strategy_plugin_config` attribute, and setting `global_log_filter` no longer clobbers it.
+- **Separate workflow and node `keepgoing` flags** - `continue_on_error` and `continue_next_node_on_error` were both wired to the dispatch (node-level) `keepgoing`, leaving `continue_on_error` inert and making it impossible to represent a job whose workflow `keepgoing` differs from its dispatch `keepgoing`. `continue_on_error` now maps to the workflow `<sequence keepgoing>` and `continue_next_node_on_error` to the node `<dispatch keepgoing>`, and each is read back into its own attribute. Jobs that previously set `continue_next_node_on_error` to control workflow keepgoing should set `continue_on_error` instead.
 
 ## 1.2.2
 
