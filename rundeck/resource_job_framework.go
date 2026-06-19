@@ -38,39 +38,40 @@ type jobResource struct {
 
 // jobResourceModel represents the Terraform resource model
 type jobResourceModel struct {
-	ID                          types.String `tfsdk:"id"`
-	UUID                        types.String `tfsdk:"uuid"`
-	Name                        types.String `tfsdk:"name"`
-	GroupName                   types.String `tfsdk:"group_name"`
-	ProjectName                 types.String `tfsdk:"project_name"`
-	Description                 types.String `tfsdk:"description"`
-	ExecutionEnabled            types.Bool   `tfsdk:"execution_enabled"`
-	DefaultTab                  types.String `tfsdk:"default_tab"`
-	LogLevel                    types.String `tfsdk:"log_level"`
-	AllowConcurrentExecutions   types.Bool   `tfsdk:"allow_concurrent_executions"`
-	MaxConcurrentExecutions     types.Int64  `tfsdk:"max_concurrent_executions"`
-	NodeFilterEditable          types.Bool   `tfsdk:"node_filter_editable"`
-	Retry                       types.String `tfsdk:"retry"`
-	RetryDelay                  types.String `tfsdk:"retry_delay"`
-	MaxThreadCount              types.Int64  `tfsdk:"max_thread_count"`
-	ContinueOnError             types.Bool   `tfsdk:"continue_on_error"`
-	ContinueNextNodeOnError     types.Bool   `tfsdk:"continue_next_node_on_error"`
-	RankOrder                   types.String `tfsdk:"rank_order"`
-	RankAttribute               types.String `tfsdk:"rank_attribute"`
-	SuccessOnEmptyNodeFilter    types.Bool   `tfsdk:"success_on_empty_node_filter"`
-	PreserveOptionsOrder        types.Bool   `tfsdk:"preserve_options_order"`
-	CommandOrderingStrategy     types.String `tfsdk:"command_ordering_strategy"`
-	NodeFilterQuery             types.String `tfsdk:"node_filter_query"`
-	NodeFilterExcludeQuery      types.String `tfsdk:"node_filter_exclude_query"`
-	NodeFilterExcludePrecedence types.Bool   `tfsdk:"node_filter_exclude_precedence"`
-	RunnerSelectorFilter        types.String `tfsdk:"runner_selector_filter"`
-	RunnerSelectorFilterMode    types.String `tfsdk:"runner_selector_filter_mode"`
-	RunnerSelectorFilterType    types.String `tfsdk:"runner_selector_filter_type"`
-	Timeout                     types.String `tfsdk:"timeout"`
-	Schedule                    types.String `tfsdk:"schedule"`
-	ScheduleEnabled             types.Bool   `tfsdk:"schedule_enabled"`
-	NodesSelectedByDefault      types.Bool   `tfsdk:"nodes_selected_by_default"`
-	TimeZone                    types.String `tfsdk:"time_zone"`
+	ID                           types.String `tfsdk:"id"`
+	UUID                         types.String `tfsdk:"uuid"`
+	Name                         types.String `tfsdk:"name"`
+	GroupName                    types.String `tfsdk:"group_name"`
+	ProjectName                  types.String `tfsdk:"project_name"`
+	Description                  types.String `tfsdk:"description"`
+	ExecutionEnabled             types.Bool   `tfsdk:"execution_enabled"`
+	DefaultTab                   types.String `tfsdk:"default_tab"`
+	LogLevel                     types.String `tfsdk:"log_level"`
+	AllowConcurrentExecutions    types.Bool   `tfsdk:"allow_concurrent_executions"`
+	MaxConcurrentExecutions      types.Int64  `tfsdk:"max_concurrent_executions"`
+	NodeFilterEditable           types.Bool   `tfsdk:"node_filter_editable"`
+	Retry                        types.String `tfsdk:"retry"`
+	RetryDelay                   types.String `tfsdk:"retry_delay"`
+	MaxThreadCount               types.Int64  `tfsdk:"max_thread_count"`
+	ContinueOnError              types.Bool   `tfsdk:"continue_on_error"`
+	ContinueNextNodeOnError      types.Bool   `tfsdk:"continue_next_node_on_error"`
+	RankOrder                    types.String `tfsdk:"rank_order"`
+	RankAttribute                types.String `tfsdk:"rank_attribute"`
+	SuccessOnEmptyNodeFilter     types.Bool   `tfsdk:"success_on_empty_node_filter"`
+	PreserveOptionsOrder         types.Bool   `tfsdk:"preserve_options_order"`
+	CommandOrderingStrategy      types.String `tfsdk:"command_ordering_strategy"`
+	WorkflowStrategyPluginConfig types.String `tfsdk:"workflow_strategy_plugin_config"`
+	NodeFilterQuery              types.String `tfsdk:"node_filter_query"`
+	NodeFilterExcludeQuery       types.String `tfsdk:"node_filter_exclude_query"`
+	NodeFilterExcludePrecedence  types.Bool   `tfsdk:"node_filter_exclude_precedence"`
+	RunnerSelectorFilter         types.String `tfsdk:"runner_selector_filter"`
+	RunnerSelectorFilterMode     types.String `tfsdk:"runner_selector_filter_mode"`
+	RunnerSelectorFilterType     types.String `tfsdk:"runner_selector_filter_type"`
+	Timeout                      types.String `tfsdk:"timeout"`
+	Schedule                     types.String `tfsdk:"schedule"`
+	ScheduleEnabled              types.Bool   `tfsdk:"schedule_enabled"`
+	NodesSelectedByDefault       types.Bool   `tfsdk:"nodes_selected_by_default"`
+	TimeZone                     types.String `tfsdk:"time_zone"`
 
 	// Complex nested structures as lists
 	Command                  types.List `tfsdk:"command"`
@@ -277,6 +278,16 @@ func (r *jobResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *
 				Optional: true,
 				Computed: true,
 				Default:  stringdefault.StaticString("node-first"),
+			},
+			"workflow_strategy_plugin_config": schema.StringAttribute{
+				Optional: true,
+				Computed: true,
+				Description: "Opaque JSON of the job's sequence pluginConfig excluding " +
+					"LogFilter (e.g. WorkflowStrategy), preserved verbatim for faithful " +
+					"SCM round-trip. Normally computed from the live job, not set by hand.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.UseStateForUnknown(),
+				},
 			},
 			"node_filter_query": schema.StringAttribute{
 				Optional: true,
@@ -1186,15 +1197,42 @@ func (r *jobResource) planToJobJSON(ctx context.Context, plan *jobResourceModel)
 		job.LogLimitStatus = status
 	}
 
-	// Convert global_log_filter
-	if !plan.GlobalLogFilter.IsNull() && !plan.GlobalLogFilter.IsUnknown() {
-		pluginConfig, diags := convertGlobalLogFiltersToJSON(ctx, plan.GlobalLogFilter)
-		if diags.HasError() {
-			return nil, fmt.Errorf("error converting global log filters: %v", diags.Errors())
+	// Assemble sequence.pluginConfig from (a) preserved non-LogFilter config
+	// (e.g. WorkflowStrategy, round-tripped verbatim) and (b) the LogFilter
+	// produced from global_log_filter. Merge rather than overwrite so the two
+	// coexist instead of clobbering each other.
+	if job.Sequence != nil {
+		merged := map[string]interface{}{}
+
+		// (a) Preserved non-LogFilter plugin config.
+		if !plan.WorkflowStrategyPluginConfig.IsNull() &&
+			!plan.WorkflowStrategyPluginConfig.IsUnknown() &&
+			plan.WorkflowStrategyPluginConfig.ValueString() != "" {
+			var preserved map[string]interface{}
+			if err := json.Unmarshal([]byte(plan.WorkflowStrategyPluginConfig.ValueString()), &preserved); err != nil {
+				return nil, fmt.Errorf("error parsing workflow_strategy_plugin_config: %v", err)
+			}
+			for key, value := range preserved {
+				if key == "LogFilter" { // defensive: never let the blob carry LogFilter
+					continue
+				}
+				merged[key] = value
+			}
 		}
-		if len(pluginConfig) > 0 && job.Sequence != nil {
-			// Add to sequence pluginConfig
-			job.Sequence.PluginConfig = pluginConfig
+
+		// (b) LogFilter from global_log_filter.
+		if !plan.GlobalLogFilter.IsNull() && !plan.GlobalLogFilter.IsUnknown() {
+			pluginConfig, diags := convertGlobalLogFiltersToJSON(ctx, plan.GlobalLogFilter)
+			if diags.HasError() {
+				return nil, fmt.Errorf("error converting global log filters: %v", diags.Errors())
+			}
+			if logFilter, ok := pluginConfig["LogFilter"]; ok {
+				merged["LogFilter"] = logFilter
+			}
+		}
+
+		if len(merged) > 0 {
+			job.Sequence.PluginConfig = merged
 		}
 	}
 
@@ -1298,6 +1336,7 @@ func (r *jobResource) jobJSONToState(ctx context.Context, job *jobJSON, state *j
 			state.CommandOrderingStrategy = types.StringValue(job.Sequence.Strategy)
 		}
 		state.ContinueNextNodeOnError = types.BoolValue(job.Sequence.KeepGoing)
+		state.WorkflowStrategyPluginConfig = serializePreservedPluginConfig(job.Sequence.PluginConfig)
 	}
 
 	// Convert schedule from JSON to state
@@ -1457,6 +1496,11 @@ func (r *jobResource) jobJSONAPIToState(ctx context.Context, job *JobJSON, state
 		}
 		if strategy, ok := job.Sequence["strategy"].(string); ok {
 			state.CommandOrderingStrategy = types.StringValue(strategy)
+		}
+		if pluginConfig, ok := job.Sequence["pluginConfig"].(map[string]interface{}); ok {
+			state.WorkflowStrategyPluginConfig = serializePreservedPluginConfig(pluginConfig)
+		} else {
+			state.WorkflowStrategyPluginConfig = types.StringNull()
 		}
 	}
 
