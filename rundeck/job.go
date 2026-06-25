@@ -68,6 +68,7 @@ type JobJSON struct {
 	MaxMultipleExecutions      string                   `json:"maxMultipleExecutions,omitempty"`
 	NodeFilterEditable         bool                     `json:"nodeFilterEditable"`
 	NodesSelectedByDefault     bool                     `json:"nodesSelectedByDefault"`
+	PreserveOptionsOrder       bool                     `json:"preserveOptionsOrder"`
 	DefaultTab                 string                   `json:"defaultTab,omitempty"`
 	Timeout                    string                   `json:"timeout,omitempty"`
 	NotifyAvgDurationThreshold string                   `json:"notifyAvgDurationThreshold,omitempty"`
