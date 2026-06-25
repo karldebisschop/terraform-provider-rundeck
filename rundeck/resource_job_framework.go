@@ -99,6 +99,7 @@ type jobJSON struct {
 	Options                []interface{}      `json:"options,omitempty"`
 	Plugins                interface{}        `json:"plugins,omitempty"`
 	NodesSelectedByDefault bool               `json:"nodesSelectedByDefault"`
+	PreserveOptionsOrder   bool               `json:"preserveOptionsOrder"`
 	Schedule               interface{}        `json:"schedule,omitempty"`
 	Schedules              []interface{}      `json:"schedules,omitempty"`
 	ScheduleEnabled        bool               `json:"scheduleEnabled"`
@@ -963,6 +964,7 @@ func (r *jobResource) planToJobJSON(ctx context.Context, plan *jobResourceModel)
 		LogLevel:               plan.LogLevel.ValueString(),
 		NodeFilterEditable:     plan.NodeFilterEditable.ValueBool(),
 		NodesSelectedByDefault: plan.NodesSelectedByDefault.ValueBool(),
+		PreserveOptionsOrder:   plan.PreserveOptionsOrder.ValueBool(),
 		ScheduleEnabled:        plan.ScheduleEnabled.ValueBool(),
 	}
 
@@ -1333,6 +1335,24 @@ func (r *jobResource) jobJSONAPIToState(ctx context.Context, job *JobJSON, state
 	state.ExecutionEnabled = types.BoolValue(job.ExecutionEnabled)
 	state.ScheduleEnabled = types.BoolValue(job.ScheduleEnabled)
 
+	// Hydrate every Computed attribute that carries a schema default to that
+	// default first, so a freshly imported job yields an empty plan. Rundeck
+	// omits false/empty/default-valued fields from its JSON, so without these
+	// seeds the attributes would remain null in state after import and show as
+	// additions on the first plan. Each is overridden below when the API
+	// reports an explicit value.
+	state.DefaultTab = types.StringValue("nodes")
+	state.LogLevel = types.StringValue("INFO")
+	state.MaxThreadCount = types.Int64Value(1)
+	state.ContinueOnError = types.BoolValue(false)
+	state.ContinueNextNodeOnError = types.BoolValue(false)
+	state.RankOrder = types.StringValue("ascending")
+	state.SuccessOnEmptyNodeFilter = types.BoolValue(false)
+	state.NodeFilterExcludePrecedence = types.BoolValue(true)
+	state.CommandOrderingStrategy = types.StringValue("node-first")
+	state.RunnerSelectorFilterMode = types.StringValue("")
+	state.RunnerSelectorFilterType = types.StringValue("")
+
 	// Only set optional string fields if non-empty
 	if job.DefaultTab != "" {
 		state.DefaultTab = types.StringValue(job.DefaultTab)
@@ -1354,10 +1374,10 @@ func (r *jobResource) jobJSONAPIToState(ctx context.Context, job *JobJSON, state
 
 	state.NodeFilterEditable = types.BoolValue(job.NodeFilterEditable)
 
-	// NodesSelectedByDefault - only update if explicitly true from API
-	if job.NodesSelectedByDefault {
-		state.NodesSelectedByDefault = types.BoolValue(true)
-	}
+	// nodes_selected_by_default and preserve_options_order are written on every
+	// apply (no omitempty), so the full job GET reports them faithfully.
+	state.NodesSelectedByDefault = types.BoolValue(job.NodesSelectedByDefault)
+	state.PreserveOptionsOrder = types.BoolValue(job.PreserveOptionsOrder)
 
 	if job.Timeout != "" {
 		state.Timeout = types.StringValue(job.Timeout)
@@ -1408,6 +1428,20 @@ func (r *jobResource) jobJSONAPIToState(ctx context.Context, job *JobJSON, state
 			if successEmpty, ok := dispatch["successOnEmptyNodeFilter"].(bool); ok {
 				state.SuccessOnEmptyNodeFilter = types.BoolValue(successEmpty)
 			}
+		}
+	}
+
+	// Handle runner selector. runner_selector_filter is optional (left null when
+	// absent); the mode/type carry empty-string defaults seeded above.
+	if job.RunnerSelector != nil {
+		if filter, ok := job.RunnerSelector["filter"].(string); ok && filter != "" {
+			state.RunnerSelectorFilter = types.StringValue(filter)
+		}
+		if mode, ok := job.RunnerSelector["runnerFilterMode"].(string); ok {
+			state.RunnerSelectorFilterMode = types.StringValue(mode)
+		}
+		if filterType, ok := job.RunnerSelector["runnerFilterType"].(string); ok {
+			state.RunnerSelectorFilterType = types.StringValue(filterType)
 		}
 	}
 
