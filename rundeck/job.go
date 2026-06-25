@@ -68,6 +68,7 @@ type JobJSON struct {
 	MaxMultipleExecutions  string                   `json:"maxMultipleExecutions,omitempty"`
 	NodeFilterEditable     bool                     `json:"nodeFilterEditable"`
 	NodesSelectedByDefault bool                     `json:"nodesSelectedByDefault"`
+	PreserveOptionsOrder   bool                     `json:"preserveOptionsOrder"`
 	DefaultTab             string                   `json:"defaultTab,omitempty"`
 	Timeout                string                   `json:"timeout,omitempty"`
 	Retry                  map[string]string        `json:"retry,omitempty"`
@@ -76,6 +77,7 @@ type JobJSON struct {
 	Notification           map[string]interface{}   `json:"notification,omitempty"`
 	NodeFilters            map[string]interface{}   `json:"nodefilters,omitempty"` // Contains "filter" and "dispatch" nested objects
 	Dispatch               map[string]interface{}   `json:"dispatch,omitempty"`
+	RunnerSelector         map[string]interface{}   `json:"runnerSelector,omitempty"`
 	Schedule               map[string]interface{}   `json:"schedule,omitempty"`
 	Schedules              []map[string]interface{} `json:"schedules,omitempty"`
 	Orchestrator           map[string]interface{}   `json:"orchestrator,omitempty"`
